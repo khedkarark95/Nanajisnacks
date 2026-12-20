@@ -672,6 +672,24 @@
         checkpoint = { ...DEFAULT_CHECKPOINT, recordVersions: {} };
         await deps.saveCheckpoint(checkpoint);
       }
+      // Reconcile lastSeq against existing changeLog rows so a stale checkpoint
+      // can never cause a unique by_seq ConstraintError on future writes.
+      if (typeof deps.getPendingChanges === 'function') {
+        try {
+          const allChg = await deps.getPendingChanges(0);
+          let maxSeq = Number(checkpoint.lastSeq) || 0;
+          for (const c of (allChg || [])) {
+            const s = Number(c && c.seq) || 0;
+            if (s > maxSeq) maxSeq = s;
+          }
+          if (maxSeq > (Number(checkpoint.lastSeq) || 0)) {
+            checkpoint.lastSeq = maxSeq;
+            await deps.saveCheckpoint(checkpoint);
+          }
+        } catch (err) {
+          // Non-fatal: keep loaded checkpoint if changeLog read fails
+        }
+      }
       const savedHist = await deps.getHistory();
       history = Array.isArray(savedHist) ? savedHist : [];
 
