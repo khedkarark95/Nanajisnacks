@@ -1262,7 +1262,14 @@ window.deduplicateAndBuildMenu = function(rawList) {
     lastError: '',
     lastSaveStatus: 'idle', // 'idle' | 'saving' | 'saved' | 'error'
     lastSaveAt: null,
+    _writeQueue: Promise.resolve(),
     changeHook: null, // optional hook set by BackupController
+
+    _enqueueWrite(fn) {
+      const next = this._writeQueue.then(fn, fn);
+      this._writeQueue = next.catch(() => {});
+      return next;
+    },
 
     async checkPersistence() {
       if (navigator.storage && typeof navigator.storage.persisted === 'function') {
@@ -1392,6 +1399,10 @@ window.deduplicateAndBuildMenu = function(rawList) {
     },
 
     async put(storeName, record, options = {}) {
+      return this._enqueueWrite(() => this._putImpl(storeName, record, options));
+    },
+
+    async _putImpl(storeName, record, options = {}) {
       const track = BUSINESS_STORE_SET.has(storeName) && !options.skipChangeLog && typeof this.changeHook === 'function';
       this._markSaving();
 
@@ -1463,6 +1474,10 @@ window.deduplicateAndBuildMenu = function(rawList) {
     },
 
     async putMany(storeName, records, options = {}) {
+      return this._enqueueWrite(() => this._putManyImpl(storeName, records, options));
+    },
+
+    async _putManyImpl(storeName, records, options = {}) {
       const track = BUSINESS_STORE_SET.has(storeName) && !options.skipChangeLog && typeof this.changeHook === 'function';
       this._markSaving();
 
@@ -1548,6 +1563,10 @@ window.deduplicateAndBuildMenu = function(rawList) {
     },
 
     async remove(storeName, id, options = {}) {
+      return this._enqueueWrite(() => this._removeImpl(storeName, id, options));
+    },
+
+    async _removeImpl(storeName, id, options = {}) {
       const track = BUSINESS_STORE_SET.has(storeName) && !options.skipChangeLog && typeof this.changeHook === 'function';
       this._markSaving();
 
@@ -1616,7 +1635,134 @@ window.deduplicateAndBuildMenu = function(rawList) {
       });
     },
 
+    async cancelBillAtomic({ billId, auditEntry }) {
+      return this._enqueueWrite(() => this._cancelBillAtomicImpl({ billId, auditEntry }));
+    },
+
+    async _cancelBillAtomicImpl({ billId, auditEntry }) {
+      const track = typeof this.changeHook === 'function';
+      const cancelledAt = new Date().toISOString();
+      const txId = 'cancel_' + billId + '_' + Date.now().toString(36);
+      this._markSaving();
+
+      if (this.mode === 'localstorage') {
+        try {
+          const all = lsReadAll();
+          const bills = Array.isArray(all.bills) ? all.bills : [];
+          const idx = bills.findIndex((x) => x && x.id === billId);
+          if (idx < 0) throw new Error('Bill record not found in storage.');
+          const current = bills[idx];
+          if (current.status === 'cancelled') {
+            this._markSaved();
+            return { bill: current, alreadyCancelled: true };
+          }
+          const updated = { ...current, status: 'cancelled', cancelledAt };
+          bills[idx] = updated;
+          all.bills = bills;
+          if (auditEntry) {
+            const aud = Array.isArray(all.auditLogs) ? all.auditLogs : [];
+            aud.push(auditEntry);
+            all.auditLogs = aud;
+          }
+          let lastCp = null;
+          if (track) {
+            const cl = Array.isArray(all.changeLog) ? all.changeLog : [];
+            let draftCp = null;
+            const ops = [{ store: 'bills', recordId: updated.id, op: 'upsert', data: updated }];
+            if (auditEntry) ops.push({ store: 'auditLogs', recordId: auditEntry.id, op: 'upsert', data: auditEntry });
+            ops.forEach((o) => {
+              const m = this.changeHook(o.store, o.recordId, o.op, o.data, txId, draftCp);
+              cl.push(m.change);
+              draftCp = m.checkpoint;
+              lastCp = m.checkpoint;
+            });
+            all.changeLog = cl;
+            if (lastCp) {
+              const bm = Array.isArray(all.backupMeta) ? all.backupMeta : [];
+              const bi = bm.findIndex((x) => x.id === 'checkpoint');
+              if (bi >= 0) bm[bi] = lastCp; else bm.push(lastCp);
+              all.backupMeta = bm;
+            }
+          }
+          lsWriteAll(all);
+          if (lastCp && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(lastCp);
+          this._markSaved();
+          return { bill: updated, alreadyCancelled: false };
+        } catch (e) {
+          this._markError(e);
+          throw e;
+        }
+      }
+
+      if (this.mode !== 'indexeddb' || !this.instance) {
+        this._markSaved();
+        return { bill: { id: billId, status: 'cancelled', cancelledAt }, alreadyCancelled: false };
+      }
+
+      const existing = await this.getById('bills', billId);
+      if (!existing) {
+        const err = new Error('Bill record not found in IndexedDB.');
+        this._markError(err);
+        throw err;
+      }
+      if (existing.status === 'cancelled') {
+        this._markSaved();
+        return { bill: existing, alreadyCancelled: true };
+      }
+      const updated = { ...existing, status: 'cancelled', cancelledAt };
+
+      const txStores = ['bills', 'auditLogs'];
+      if (track) txStores.push('changeLog', 'backupMeta');
+      const metas = [];
+      if (track) {
+        let draftCp = null;
+        const ops = [{ store: 'bills', recordId: updated.id, op: 'upsert', data: updated }];
+        if (auditEntry) ops.push({ store: 'auditLogs', recordId: auditEntry.id, op: 'upsert', data: auditEntry });
+        for (const o of ops) {
+          const m = this.changeHook(o.store, o.recordId, o.op, o.data, txId, draftCp);
+          metas.push(m);
+          draftCp = m.checkpoint;
+        }
+      }
+      const lastCp = metas.length ? metas[metas.length - 1].checkpoint : null;
+
+      return new Promise((resolve, reject) => {
+        try {
+          const tx = this.instance.transaction(txStores, 'readwrite');
+          tx.objectStore('bills').put(updated);
+          if (auditEntry) tx.objectStore('auditLogs').put(auditEntry);
+          if (metas.length) {
+            const cl = tx.objectStore('changeLog');
+            metas.forEach((m) => cl.put(m.change));
+            tx.objectStore('backupMeta').put(lastCp);
+          }
+          tx.oncomplete = () => {
+            if (lastCp && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(lastCp);
+            this._markSaved();
+            resolve({ bill: updated, alreadyCancelled: false });
+          };
+          tx.onerror = () => {
+            const err = tx.error || new Error('Bill cancellation transaction failed');
+            this._markError(err);
+            reject(err);
+          };
+          tx.onabort = () => {
+            const err = tx.error || new Error('Bill cancellation transaction aborted');
+            this._markError(err);
+            reject(err);
+          };
+        } catch (e) {
+          this._markError(e);
+          reject(e);
+        }
+      });
+    },
+
     async commitBillAtomic({ bill, payment, meta, orderTableId, auditEntry, txId }) {
+      return this._enqueueWrite(() => this._commitBillAtomicImpl({ bill, payment, meta, orderTableId, auditEntry, txId }));
+    },
+
+    async _commitBillAtomicImpl({ bill, payment, meta, orderTableId, auditEntry, txId }) {
       const track = typeof this.changeHook === 'function';
       this._markSaving();
 
@@ -2232,7 +2378,8 @@ window.deduplicateAndBuildMenu = function(rawList) {
     const completedCount = todayBills.filter((b) => b.payStatus === 'paid').length;
     const pendingCount = activeBills.filter((b) => b.payStatus === 'pending' || b.payStatus === 'partial').length;
 
-    const todayPayments = state.payments.filter((p) => p.date === today && !p.isRefund);
+    const cancelledBillIds = new Set(state.bills.filter((b) => b.status === 'cancelled').map((b) => b.id));
+    const todayPayments = state.payments.filter((p) => p.date === today && !p.isRefund && !cancelledBillIds.has(p.billId));
     const cashColl = todayPayments.filter((p) => p.method === 'cash').reduce((s, p) => s + Number(p.amount), 0);
     const onlineColl = todayPayments.filter((p) => p.method === 'upi' || p.method === 'online').reduce((s, p) => s + Number(p.amount), 0);
 
@@ -2284,7 +2431,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
     // Recent transactions
     const rec = state.bills.slice(0, 5);
     $('dash-recent-txns').innerHTML = rec.length
-      ? rec.map((b) => `<div style="display:flex;justify-content:space-between;padding:0.3rem 0;border-bottom:1px solid var(--border);"><span><strong>${esc(b.billNo)}</strong> (${esc(b.tableName)})</span><span>${fmtMoney(b.total)}</span></div>`).join('')
+      ? rec.map((b) => `<div style="display:flex;justify-content:space-between;padding:0.3rem 0;border-bottom:1px solid var(--border);"><span><strong>${esc(b.billNo)}</strong> (${esc(b.tableName)})${b.status === 'cancelled' ? ' <span class="badge badge-danger" style="font-size:0.65rem;">Cancelled</span>' : ''}</span><span${b.status === 'cancelled' ? ' style="text-decoration:line-through;color:var(--text-muted);"' : ''}>${fmtMoney(b.total)}</span></div>`).join('')
       : '<div style="color:var(--text-muted);">No transactions yet.</div>';
 
     // Low stock
@@ -2838,14 +2985,35 @@ window.deduplicateAndBuildMenu = function(rawList) {
       const canBtn = tr.querySelector('[data-act="cancel"]');
       if (canBtn) {
         canBtn.onclick = async () => {
+          if (b.status === 'cancelled') return;
           const ok = await confirmModal('Cancel Bill', `Mark ${b.billNo} as Cancelled? Record is retained in audit history.`);
           if (!ok) return;
-          b.status = 'cancelled';
-          await DB.put('bills', b);
-          await addAudit('BILL_CANCELLED', `${b.billNo} (${fmtMoney(b.total)})`);
-          renderBillsView();
-          toast('Bill cancelled & logged.', 'warn');
-          BackupCtrl.scheduleDebouncedBackup(2000);
+          canBtn.disabled = true;
+          try {
+            const auditEntry = {
+              id: uid('aud'),
+              ts: new Date().toISOString(),
+              action: 'BILL_CANCELLED',
+              detail: `${b.billNo} (${fmtMoney(b.total)})`
+            };
+            const res = await DB.cancelBillAtomic({ billId: b.id, auditEntry });
+            // Only update in-memory state AFTER IndexedDB transaction completes
+            const idx = state.bills.findIndex((x) => x.id === b.id);
+            if (idx >= 0) state.bills[idx] = res.bill;
+            if (!res.alreadyCancelled) {
+              state.auditLogs.unshift(auditEntry);
+              if (state.auditLogs.length > 300) state.auditLogs.length = 300;
+            }
+            renderBillsView();
+            renderDashboard();
+            updateStatusPills();
+            toast(res.alreadyCancelled ? 'Bill was already cancelled.' : 'Bill cancelled & logged.', 'warn');
+            BackupCtrl.scheduleDebouncedBackup(2000);
+          } catch (err) {
+            canBtn.disabled = false;
+            updateStatusPills();
+            toast('Could not cancel bill: ' + (err && err.message ? err.message : String(err)), 'error');
+          }
         };
       }
       tbody.appendChild(tr);
@@ -2917,7 +3085,8 @@ window.deduplicateAndBuildMenu = function(rawList) {
     const to = $('rep-to').value;
     const bills = state.bills.filter((b) => b.status !== 'cancelled' && (!from || b.date >= from) && (!to || b.date <= to));
     const exps = state.expenses.filter((e) => (!from || e.date >= from) && (!to || e.date <= to));
-    const pays = state.payments.filter((p) => !p.isRefund && (!from || p.date >= from) && (!to || p.date <= to));
+    const cancelledBillIds = new Set(state.bills.filter((b) => b.status === 'cancelled').map((b) => b.id));
+    const pays = state.payments.filter((p) => !p.isRefund && !cancelledBillIds.has(p.billId) && (!from || p.date >= from) && (!to || p.date <= to));
 
     const grossSales = bills.reduce((s, b) => s + Number(b.subtotal), 0);
     const discounts = bills.reduce((s, b) => s + Number(b.discount || 0), 0);
@@ -3452,7 +3621,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
     };
     $('btn-export-bills-csv').onclick = () => {
       const hdr = 'BillNo,Date,Table,Subtotal,Discount,Total,Paid,Status,Method,Remarks';
-      const rows = state.bills.map((b) => [b.billNo, b.date, b.tableName, b.subtotal, b.discount, b.total, b.paidAmount, b.payStatus, b.payMethod, `"${(b.remarks || '').replace(/"/g, '""')}"`].join(','));
+      const rows = state.bills.map((b) => [b.billNo, b.date, b.tableName, b.subtotal, b.discount, b.total, b.paidAmount, b.status === 'cancelled' ? 'cancelled' : b.payStatus, b.payMethod, `"${(b.remarks || '').replace(/"/g, '""')}"`].join(','));
       downloadFile(`Nanaji_Bills_${todayISO()}.csv`, [hdr, ...rows].join('\n'), 'text/csv');
     };
 
