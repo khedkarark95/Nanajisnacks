@@ -3,10 +3,12 @@
  * migrated, or deleted by this worker.
  */
 const CACHE_PREFIX = 'nanaji-pos-pwa-';
-const CACHE_NAME = CACHE_PREFIX + 'v1';
+const CACHE_NAME = CACHE_PREFIX + 'v3';
 const APP_SHELL = [
   './',
   './index.html',
+  './backup-engine.js',
+  './receipt-share.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
