@@ -373,6 +373,7 @@ th {
 #print-area { display: none; }
 @media print {
   body > *:not(#print-area) { display: none !important; }
+  #toast-wrap, .modal-backdrop { display: none !important; }
   #print-area { display: block !important; width: 100%; margin: 0; padding: 0; }
   #print-area .receipt-paper { box-shadow: none !important; margin: 0 auto; }
   body.print-58mm #print-area .receipt-paper { width: 54mm; }
@@ -386,9 +387,47 @@ th {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-3 { grid-template-columns: 1fr; }
 }
+.share-menu-wrap { width: 100%; display: flex; flex-direction: column; gap: 0.65rem; }
+.share-menu-title { font-size: 0.8rem; font-weight: 700; color: var(--text-muted); letter-spacing: 0.02em; text-transform: uppercase; }
+.share-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+}
+.share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: 0.58rem 0.65rem;
+  border-radius: 9px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.08s ease, opacity 0.15s ease, border-color 0.15s ease;
+  text-align: center;
+  white-space: nowrap;
+}
+.share-btn:hover { opacity: 0.92; border-color: var(--accent); }
+.share-btn:active { transform: scale(0.98); }
+.share-btn-wa { background: #15803d; border-color: #15803d; color: #ffffff; }
+.share-btn-wa:hover { border-color: #166534; }
+.share-btn-pdf { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+.share-btn-print { background: var(--surface-2); color: var(--text); }
+.share-btn-img { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+@media (max-width: 720px) {
+  .share-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 600px) {
   .grid-2, .grid-4 { grid-template-columns: 1fr; }
   .nav-tabs { top: 0; }
+}
+@media (max-width: 420px) {
+  .share-grid { grid-template-columns: 1fr; }
 }
 
 </style>
@@ -741,6 +780,28 @@ th {
 
   <!-- 9. BACKUP & RESTORE -->
   <section id="view-backup" class="view-section">
+    <div class="card" style="margin-bottom:1rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.7rem;">
+        <h3 id="auto-backup-heading" data-i18n="auto_backup_title">स्वयंचलित डेटा सुरक्षा व बॅकअप स्थिती</h3>
+        <span class="badge badge-info" id="auto-backup-badge">Idle</span>
+      </div>
+      <div id="auto-backup-status-grid" class="grid-3" style="gap:0.6rem;margin-bottom:0.75rem;font-size:0.84rem;"></div>
+      <div id="auto-backup-error-box" class="alert alert-danger" style="display:none;margin-bottom:0.65rem;"></div>
+      <div id="auto-backup-unsupported-note" class="alert alert-info" style="display:none;margin-bottom:0.65rem;"></div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+        <button type="button" class="btn-primary btn-sm" id="btn-auto-backup-now" data-i18n="btn_backup_now">आत्ता बॅकअप घ्या</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-auto-select-folder" data-i18n="btn_select_folder">बॅकअप फोल्डर निवडा / बदला</button>
+        <button type="button" class="btn-success btn-sm" id="btn-auto-reconnect-folder" style="display:none;" data-i18n="btn_reconnect_folder">फोल्डर परवानगी द्या</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-auto-full-snapshot" data-i18n="btn_full_snapshot">पूर्ण स्नॅपशॉट घ्या</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-auto-restore-folder" style="display:none;" data-i18n="btn_restore_folder">फोल्डरमधून रिस्टोअर करा</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-req-persist" style="display:none;" data-i18n="btn_request_persist">स्टोरेज परवानगी मागा</button>
+      </div>
+      <details style="font-size:0.82rem;">
+        <summary style="cursor:pointer;color:var(--text-muted);font-weight:600;">बॅकअप इतिहास (Backup History)</summary>
+        <div id="auto-backup-history-box" style="max-height:170px;overflow-y:auto;background:var(--surface-2);padding:0.55rem;border-radius:8px;margin-top:0.45rem;"></div>
+      </details>
+    </div>
+
     <div class="grid-2" style="align-items:start;">
       <div class="card">
         <h3 style="margin-bottom:0.6rem;">JSON Backup &amp; CSV Export</h3>
@@ -750,16 +811,17 @@ th {
         <div id="backup-stats-box" style="background:var(--surface-2);padding:0.75rem;border-radius:8px;font-size:0.86rem;margin-bottom:0.8rem;"></div>
         <div style="display:flex;flex-direction:column;gap:0.5rem;">
           <button type="button" class="btn-primary" id="btn-download-json">Download Complete JSON Backup</button>
+          <button type="button" class="btn-secondary" id="btn-share-json" style="display:none;">Share JSON Backup (Android / App)</button>
           <button type="button" class="btn-secondary" id="btn-bk-bills-csv">Export Bills CSV</button>
           <button type="button" class="btn-secondary" id="btn-bk-exp-csv">Export Expenses CSV</button>
         </div>
       </div>
       <div class="card">
-        <h3 style="margin-bottom:0.6rem;">Restore from JSON Backup</h3>
+        <h3 style="margin-bottom:0.6rem;">Restore from Backup (बॅकअपमधून रिस्टोअर)</h3>
         <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:0.75rem;">
-          Validate backup file, inspect record counts &amp; duplicates, and choose Merge or Replace before changing any data.
+          Select a full snapshot / legacy JSON backup — or select a snapshot plus multiple incremental JSON files together. All files are checksum-validated before restoring.
         </p>
-        <input type="file" id="restore-file-input" accept=".json,application/json" style="margin-bottom:0.75rem;">
+        <input type="file" id="restore-file-input" accept=".json,application/json" multiple style="margin-bottom:0.75rem;">
         <div id="restore-preview-box" style="display:none;background:var(--surface-2);padding:0.8rem;border-radius:8px;font-size:0.86rem;"></div>
       </div>
     </div>
@@ -823,10 +885,21 @@ th {
       </div>
     </div>
     <div class="modal-body"><div class="preview-stage" id="preview-stage"></div></div>
-    <div class="modal-footer">
-      <button type="button" class="btn-secondary" id="btn-close-print-2">Close</button>
-      <button type="button" class="btn-primary" id="btn-do-print">Print / Save PDF</button>
-      <button type="button" class="btn-primary" id="btn-whatsapp-share" style="background:#15803d;border-color:#15803d;">WhatsApp Share</button>
+    <div class="modal-footer" style="flex-direction:column;align-items:stretch;gap:0.75rem;">
+      <div class="share-menu-wrap">
+        <div class="share-menu-title" data-i18n="receipt_share_title">बिल शेअर व डाउनलोड पर्याय</div>
+        <div class="share-grid">
+          <button type="button" class="share-btn share-btn-wa" id="btn-whatsapp-share"><span>💬</span><span data-i18n="share_whatsapp">WhatsApp वर शेअर</span></button>
+          <button type="button" class="share-btn" id="btn-share-other-apps"><span>📤</span><span data-i18n="share_other_apps">इतर अ‍ॅप्सवर शेअर</span></button>
+          <button type="button" class="share-btn share-btn-pdf" id="btn-download-pdf"><span>📄</span><span data-i18n="share_download_pdf">PDF डाउनलोड करा</span></button>
+          <button type="button" class="share-btn share-btn-print" id="btn-do-print"><span>🖨️</span><span data-i18n="share_print_receipt">बिल प्रिंट करा</span></button>
+          <button type="button" class="share-btn" id="btn-copy-receipt-text"><span>📋</span><span data-i18n="share_copy_text">मजकूर कॉपी करा</span></button>
+          <button type="button" class="share-btn share-btn-img" id="btn-share-receipt-image"><span>🖼️</span><span data-i18n="share_as_image">इमेज म्हणून शेअर</span></button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;">
+        <button type="button" class="btn-secondary btn-sm" id="btn-close-print-2" data-i18n="close">बंद करा</button>
+      </div>
     </div>
   </div>
 </div>
@@ -895,6 +968,8 @@ th {
 <div id="print-area"></div>
 <div class="toast-wrap" id="toast-wrap"></div>
 
+<script src="./backup-engine.js"></script>
+<script src="./receipt-share.js"></script>
 <script>
 window.NSC_I18N = {
   mr: {
@@ -947,7 +1022,27 @@ window.NSC_I18N = {
     cancel: 'रद्द करा',
     confirm: 'खात्री करा',
     close: 'बंद करा',
-    print_pdf: 'प्रिंट / PDF सेव्ह'
+    print_pdf: 'प्रिंट / PDF सेव्ह',
+    auto_backup_title: 'स्वयंचलित डेटा सुरक्षा व बॅकअप स्थिती',
+    primary_db_status: 'प्राथमिक डेटाबेस स्थिती',
+    persistent_storage: 'कायमस्वरूपी स्टोरेज परवानगी',
+    backup_folder_status: 'बॅकअप फोल्डर कनेक्शन',
+    last_backup_time: 'शेवटचा यशस्वी बॅकअप',
+    pending_changes: 'प्रलंबित बदल',
+    last_backup_error: 'शेवटची बॅकअप त्रुटी',
+    btn_backup_now: 'आत्ता बॅकअप घ्या',
+    btn_full_snapshot: 'पूर्ण स्नॅपशॉट घ्या',
+    btn_select_folder: 'बॅकअप फोल्डर निवडा / बदला',
+    btn_reconnect_folder: 'फोल्डर परवानगी द्या',
+    btn_restore_folder: 'फोल्डरमधून रिस्टोअर करा',
+    btn_request_persist: 'स्टोरेज परवानगी मागा',
+    receipt_share_title: 'बिल शेअर व डाउनलोड पर्याय',
+    share_whatsapp: 'WhatsApp वर शेअर',
+    share_other_apps: 'इतर अ‍ॅप्सवर शेअर',
+    share_download_pdf: 'PDF डाउनलोड करा',
+    share_print_receipt: 'बिल प्रिंट करा',
+    share_copy_text: 'मजकूर कॉपी करा',
+    share_as_image: 'इमेज म्हणून शेअर'
   },
   en: {
     app_title: 'Nanaji Snacks Corner',
@@ -999,7 +1094,27 @@ window.NSC_I18N = {
     cancel: 'Cancel',
     confirm: 'Confirm',
     close: 'Close',
-    print_pdf: 'Print / Save PDF'
+    print_pdf: 'Print / Save PDF',
+    auto_backup_title: 'Automatic Persistence & Backup Status',
+    primary_db_status: 'Primary Database Status',
+    persistent_storage: 'Persistent Storage Permission',
+    backup_folder_status: 'Backup Folder Connection',
+    last_backup_time: 'Last Successful Backup',
+    pending_changes: 'Pending Changes',
+    last_backup_error: 'Last Backup Error',
+    btn_backup_now: 'Backup Now',
+    btn_full_snapshot: 'Full Snapshot Now',
+    btn_select_folder: 'Select / Change Backup Folder',
+    btn_reconnect_folder: 'Grant Folder Permission',
+    btn_restore_folder: 'Restore from Folder',
+    btn_request_persist: 'Request Persistent Storage',
+    receipt_share_title: 'Receipt Share & Export Options',
+    share_whatsapp: 'WhatsApp Share',
+    share_other_apps: 'Share via Other Apps',
+    share_download_pdf: 'Download PDF',
+    share_print_receipt: 'Print Receipt',
+    share_copy_text: 'Copy Receipt Text',
+    share_as_image: 'Share Receipt as Image'
   }
 };
 
@@ -1120,7 +1235,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
 
 
   const DB_NAME = 'NanajiSnacksCornerDB_v2';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3; // Non-destructive upgrade from v2: only adds internal backup stores
   const STORES = [
     'menu',
     'categories',
@@ -1135,48 +1250,113 @@ window.deduplicateAndBuildMenu = function(rawList) {
     'settings',
     'meta'
   ];
+  const SYSTEM_STORES = ['changeLog', 'backupHandles', 'backupMeta'];
+  const BUSINESS_STORE_SET = new Set(STORES);
 
   const DB = {
     instance: null,
     mode: 'memory',
+    dbVersion: DB_VERSION,
     persistentGranted: null,
+    storageEstimate: null,
     lastError: '',
+    lastSaveStatus: 'idle', // 'idle' | 'saving' | 'saved' | 'error'
+    lastSaveAt: null,
+    changeHook: null, // optional hook set by BackupController
 
-    async init() {
-      if (navigator.storage && navigator.storage.persist) {
+    async checkPersistence() {
+      if (navigator.storage && typeof navigator.storage.persisted === 'function') {
+        try {
+          this.persistentGranted = await navigator.storage.persisted();
+        } catch (e) {
+          // keep previous value
+        }
+      }
+      if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+        try {
+          this.storageEstimate = await navigator.storage.estimate();
+        } catch (e) {
+          this.storageEstimate = null;
+        }
+      }
+      return this.persistentGranted;
+    },
+
+    async requestPersistence() {
+      if (navigator.storage && typeof navigator.storage.persist === 'function') {
         try {
           this.persistentGranted = await navigator.storage.persist();
         } catch (e) {
           this.persistentGranted = false;
         }
+      } else {
+        this.persistentGranted = false;
       }
+      await this.checkPersistence();
+      return this.persistentGranted;
+    },
 
+    async init() {
       if (typeof indexedDB !== 'undefined') {
         try {
           this.instance = await new Promise((resolve, reject) => {
             const req = indexedDB.open(DB_NAME, DB_VERSION);
             req.onupgradeneeded = (e) => {
               const db = e.target.result;
+              // Preserve ALL existing business stores without deleting or clearing any data
               STORES.forEach((name) => {
                 if (!db.objectStoreNames.contains(name)) {
                   db.createObjectStore(name, { keyPath: 'id' });
                 }
               });
+              // New non-destructive backup/persistence stores
+              if (!db.objectStoreNames.contains('changeLog')) {
+                const cl = db.createObjectStore('changeLog', { keyPath: 'id' });
+                cl.createIndex('by_seq', 'seq', { unique: true });
+                cl.createIndex('by_store_record', ['store', 'recordId'], { unique: false });
+                cl.createIndex('by_ts', 'ts', { unique: false });
+              }
+              if (!db.objectStoreNames.contains('backupHandles')) {
+                db.createObjectStore('backupHandles', { keyPath: 'id' });
+              }
+              if (!db.objectStoreNames.contains('backupMeta')) {
+                db.createObjectStore('backupMeta', { keyPath: 'id' });
+              }
             };
             req.onsuccess = () => resolve(req.result);
             req.onerror = () => reject(req.error || new Error('IndexedDB failed'));
-            req.onblocked = () => reject(new Error('IndexedDB blocked'));
+            req.onblocked = () => reject(new Error('IndexedDB blocked by another tab'));
           });
+          this.instance.onversionchange = () => {
+            try { this.instance.close(); } catch (_) {}
+          };
           this.mode = 'indexeddb';
-          return true;
         } catch (err) {
           this.lastError = err && err.message ? err.message : String(err);
-          try { localStorage.setItem('__nsc_t','1'); localStorage.removeItem('__nsc_t'); this.mode = 'localstorage'; } catch(e2) { this.mode = 'memory'; }
-          return false;
+          try { localStorage.setItem('__nsc_t', '1'); localStorage.removeItem('__nsc_t'); this.mode = 'localstorage'; } catch (e2) { this.mode = 'memory'; }
         }
+      } else {
+        this.lastError = 'IndexedDB not supported';
       }
-      this.lastError = 'IndexedDB not supported';
-      return false;
+
+      // Check existing persistence status, and request persistence once on startup if not yet granted
+      await this.checkPersistence();
+      if (this.persistentGranted !== true) {
+        await this.requestPersistence();
+      }
+      return this.mode === 'indexeddb';
+    },
+
+    _markSaving() {
+      this.lastSaveStatus = 'saving';
+    },
+    _markSaved() {
+      this.lastSaveStatus = 'saved';
+      this.lastSaveAt = new Date().toISOString();
+    },
+    _markError(err) {
+      this.lastSaveStatus = 'error';
+      this.lastError = err && err.message ? err.message : String(err);
     },
 
     async getAll(storeName) {
@@ -1188,65 +1368,422 @@ window.deduplicateAndBuildMenu = function(rawList) {
           const req = tx.objectStore(storeName).getAll();
           req.onsuccess = () => resolve(req.result || []);
           req.onerror = () => reject(req.error);
+          tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
         } catch (e) { reject(e); }
       });
     },
 
-    async put(storeName, record) {
-      if (this.mode === 'localstorage') { const all = lsReadAll(); const arr = Array.isArray(all[storeName]) ? all[storeName] : []; const idx = arr.findIndex(x => x.id === record.id); if (idx >= 0) arr[idx] = record; else arr.push(record); all[storeName] = arr; lsWriteAll(all); return record; }
-      if (this.mode !== 'indexeddb' || !this.instance) return record;
+    async getById(storeName, id) {
+      if (this.mode === 'localstorage') {
+        const all = lsReadAll();
+        const arr = Array.isArray(all[storeName]) ? all[storeName] : [];
+        return arr.find((x) => x && x.id === id) || null;
+      }
+      if (this.mode !== 'indexeddb' || !this.instance) return null;
       return new Promise((resolve, reject) => {
         try {
-          const tx = this.instance.transaction(storeName, 'readwrite');
+          const tx = this.instance.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).get(id);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+          tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+        } catch (e) { reject(e); }
+      });
+    },
+
+    async put(storeName, record, options = {}) {
+      const track = BUSINESS_STORE_SET.has(storeName) && !options.skipChangeLog && typeof this.changeHook === 'function';
+      this._markSaving();
+
+      if (this.mode === 'localstorage') {
+        try {
+          const all = lsReadAll();
+          const arr = Array.isArray(all[storeName]) ? all[storeName] : [];
+          const idx = arr.findIndex((x) => x.id === record.id);
+          if (idx >= 0) arr[idx] = record; else arr.push(record);
+          all[storeName] = arr;
+          let cpOut = null;
+          if (track) {
+            const meta = this.changeHook(storeName, record.id, 'upsert', record, options.txId);
+            const cl = Array.isArray(all.changeLog) ? all.changeLog : [];
+            cl.push(meta.change);
+            all.changeLog = cl;
+            const bm = Array.isArray(all.backupMeta) ? all.backupMeta : [];
+            const bi = bm.findIndex((x) => x.id === 'checkpoint');
+            if (bi >= 0) bm[bi] = meta.checkpoint; else bm.push(meta.checkpoint);
+            all.backupMeta = bm;
+            cpOut = meta.checkpoint;
+          }
+          lsWriteAll(all);
+          if (cpOut && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(cpOut);
+          this._markSaved();
+          return record;
+        } catch (e) {
+          this._markError(e);
+          throw e;
+        }
+      }
+
+      if (this.mode !== 'indexeddb' || !this.instance) {
+        this._markSaved();
+        return record;
+      }
+
+      const txStores = track ? [storeName, 'changeLog', 'backupMeta'] : [storeName];
+      const meta = track ? this.changeHook(storeName, record.id, 'upsert', record, options.txId) : null;
+
+      return new Promise((resolve, reject) => {
+        try {
+          const tx = this.instance.transaction(txStores, 'readwrite');
           tx.objectStore(storeName).put(record);
-          tx.oncomplete = () => resolve(record);
-          tx.onerror = () => reject(tx.error);
-        } catch (e) { reject(e); }
+          if (meta) {
+            tx.objectStore('changeLog').put(meta.change);
+            tx.objectStore('backupMeta').put(meta.checkpoint);
+          }
+          tx.oncomplete = () => {
+            if (meta && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(meta.checkpoint);
+            this._markSaved();
+            resolve(record);
+          };
+          tx.onerror = () => {
+            const err = tx.error || new Error('IndexedDB write failed');
+            this._markError(err);
+            reject(err);
+          };
+          tx.onabort = () => {
+            const err = tx.error || new Error('IndexedDB write aborted');
+            this._markError(err);
+            reject(err);
+          };
+        } catch (e) {
+          this._markError(e);
+          reject(e);
+        }
       });
     },
 
-    async putMany(storeName, records) {
-      if (this.mode === 'localstorage') { const all = lsReadAll(); all[storeName] = records.slice(); lsWriteAll(all); return; }
-      if (this.mode !== 'indexeddb' || !this.instance) return;
+    async putMany(storeName, records, options = {}) {
+      const track = BUSINESS_STORE_SET.has(storeName) && !options.skipChangeLog && typeof this.changeHook === 'function';
+      this._markSaving();
+
+      if (this.mode === 'localstorage') {
+        try {
+          const all = lsReadAll();
+          all[storeName] = records.slice();
+          let lastCp = null;
+          if (track && records.length) {
+            const cl = Array.isArray(all.changeLog) ? all.changeLog : [];
+            let draftCp = null;
+            records.forEach((r) => {
+              const meta = this.changeHook(storeName, r.id, 'upsert', r, options.txId, draftCp);
+              cl.push(meta.change);
+              draftCp = meta.checkpoint;
+              lastCp = meta.checkpoint;
+            });
+            all.changeLog = cl;
+            if (lastCp) {
+              const bm = Array.isArray(all.backupMeta) ? all.backupMeta : [];
+              const bi = bm.findIndex((x) => x.id === 'checkpoint');
+              if (bi >= 0) bm[bi] = lastCp; else bm.push(lastCp);
+              all.backupMeta = bm;
+            }
+          }
+          lsWriteAll(all);
+          if (lastCp && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(lastCp);
+          this._markSaved();
+          return true;
+        } catch (e) {
+          this._markError(e);
+          throw e;
+        }
+      }
+
+      if (this.mode !== 'indexeddb' || !this.instance) {
+        this._markSaved();
+        return true;
+      }
+
+      const txStores = track ? [storeName, 'changeLog', 'backupMeta'] : [storeName];
+      const metas = [];
+      if (track && records.length) {
+        let draftCp = null;
+        for (const r of records) {
+          const m = this.changeHook(storeName, r.id, 'upsert', r, options.txId, draftCp);
+          metas.push(m);
+          draftCp = m.checkpoint;
+        }
+      }
+      const lastCp = metas.length ? metas[metas.length - 1].checkpoint : null;
+
       return new Promise((resolve, reject) => {
         try {
-          const tx = this.instance.transaction(storeName, 'readwrite');
+          const tx = this.instance.transaction(txStores, 'readwrite');
           const os = tx.objectStore(storeName);
           records.forEach((r) => os.put(r));
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => reject(tx.error);
-        } catch (e) { reject(e); }
+          if (metas.length) {
+            const cl = tx.objectStore('changeLog');
+            metas.forEach((m) => cl.put(m.change));
+            tx.objectStore('backupMeta').put(lastCp);
+          }
+          tx.oncomplete = () => {
+            if (lastCp && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(lastCp);
+            this._markSaved();
+            resolve(true);
+          };
+          tx.onerror = () => {
+            const err = tx.error || new Error('IndexedDB batch write failed');
+            this._markError(err);
+            reject(err);
+          };
+          tx.onabort = () => {
+            const err = tx.error || new Error('IndexedDB batch write aborted');
+            this._markError(err);
+            reject(err);
+          };
+        } catch (e) {
+          this._markError(e);
+          reject(e);
+        }
       });
     },
 
-    async remove(storeName, id) {
-      if (this.mode !== 'indexeddb' || !this.instance) return;
+    async remove(storeName, id, options = {}) {
+      const track = BUSINESS_STORE_SET.has(storeName) && !options.skipChangeLog && typeof this.changeHook === 'function';
+      this._markSaving();
+
+      if (this.mode === 'localstorage') {
+        try {
+          const all = lsReadAll();
+          const arr = Array.isArray(all[storeName]) ? all[storeName] : [];
+          all[storeName] = arr.filter((x) => x.id !== id);
+          let cpOut = null;
+          if (track) {
+            const meta = this.changeHook(storeName, id, 'delete', null, options.txId);
+            const cl = Array.isArray(all.changeLog) ? all.changeLog : [];
+            cl.push(meta.change);
+            all.changeLog = cl;
+            const bm = Array.isArray(all.backupMeta) ? all.backupMeta : [];
+            const bi = bm.findIndex((x) => x.id === 'checkpoint');
+            if (bi >= 0) bm[bi] = meta.checkpoint; else bm.push(meta.checkpoint);
+            all.backupMeta = bm;
+            cpOut = meta.checkpoint;
+          }
+          lsWriteAll(all);
+          if (cpOut && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(cpOut);
+          this._markSaved();
+          return true;
+        } catch (e) {
+          this._markError(e);
+          throw e;
+        }
+      }
+
+      if (this.mode !== 'indexeddb' || !this.instance) {
+        this._markSaved();
+        return true;
+      }
+
+      const txStores = track ? [storeName, 'changeLog', 'backupMeta'] : [storeName];
+      const meta = track ? this.changeHook(storeName, id, 'delete', null, options.txId) : null;
+
       return new Promise((resolve, reject) => {
         try {
-          const tx = this.instance.transaction(storeName, 'readwrite');
+          const tx = this.instance.transaction(txStores, 'readwrite');
           tx.objectStore(storeName).delete(id);
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => reject(tx.error);
-        } catch (e) { reject(e); }
+          if (meta) {
+            tx.objectStore('changeLog').put(meta.change);
+            tx.objectStore('backupMeta').put(meta.checkpoint);
+          }
+          tx.oncomplete = () => {
+            if (meta && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(meta.checkpoint);
+            this._markSaved();
+            resolve(true);
+          };
+          tx.onerror = () => {
+            const err = tx.error || new Error('IndexedDB delete failed');
+            this._markError(err);
+            reject(err);
+          };
+          tx.onabort = () => {
+            const err = tx.error || new Error('IndexedDB delete aborted');
+            this._markError(err);
+            reject(err);
+          };
+        } catch (e) {
+          this._markError(e);
+          reject(e);
+        }
+      });
+    },
+
+    async commitBillAtomic({ bill, payment, meta, orderTableId, auditEntry, txId }) {
+      const track = typeof this.changeHook === 'function';
+      this._markSaving();
+
+      const ops = [
+        { store: 'bills', recordId: bill.id, op: 'upsert', data: bill },
+        { store: 'meta', recordId: meta.id, op: 'upsert', data: meta },
+        { store: 'orders', recordId: orderTableId, op: 'delete', data: null }
+      ];
+      if (payment) ops.push({ store: 'payments', recordId: payment.id, op: 'upsert', data: payment });
+      if (auditEntry) ops.push({ store: 'auditLogs', recordId: auditEntry.id, op: 'upsert', data: auditEntry });
+
+      if (this.mode === 'localstorage') {
+        try {
+          const all = lsReadAll();
+          const upsertLS = (s, rec) => {
+            const arr = Array.isArray(all[s]) ? all[s] : [];
+            const idx = arr.findIndex((x) => x.id === rec.id);
+            if (idx >= 0) arr[idx] = rec; else arr.push(rec);
+            all[s] = arr;
+          };
+          upsertLS('bills', bill);
+          if (payment) upsertLS('payments', payment);
+          upsertLS('meta', meta);
+          if (auditEntry) upsertLS('auditLogs', auditEntry);
+          all.orders = (Array.isArray(all.orders) ? all.orders : []).filter((x) => x.id !== orderTableId);
+          let lastCp = null;
+          if (track) {
+            const cl = Array.isArray(all.changeLog) ? all.changeLog : [];
+            let draftCp = null;
+            ops.forEach((o) => {
+              const m = this.changeHook(o.store, o.recordId, o.op, o.data, txId, draftCp);
+              cl.push(m.change);
+              draftCp = m.checkpoint;
+              lastCp = m.checkpoint;
+            });
+            all.changeLog = cl;
+            if (lastCp) {
+              const bm = Array.isArray(all.backupMeta) ? all.backupMeta : [];
+              const bi = bm.findIndex((x) => x.id === 'checkpoint');
+              if (bi >= 0) bm[bi] = lastCp; else bm.push(lastCp);
+              all.backupMeta = bm;
+            }
+          }
+          lsWriteAll(all);
+          if (lastCp && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(lastCp);
+          this._markSaved();
+          return true;
+        } catch (e) {
+          this._markError(e);
+          throw e;
+        }
+      }
+
+      if (this.mode !== 'indexeddb' || !this.instance) {
+        this._markSaved();
+        return true;
+      }
+
+      const txStores = ['bills', 'payments', 'meta', 'orders', 'auditLogs'];
+      if (track) { txStores.push('changeLog', 'backupMeta'); }
+      const metas = [];
+      if (track) {
+        let draftCp = null;
+        for (const o of ops) {
+          const m = this.changeHook(o.store, o.recordId, o.op, o.data, txId, draftCp);
+          metas.push(m);
+          draftCp = m.checkpoint;
+        }
+      }
+      const lastCp = metas.length ? metas[metas.length - 1].checkpoint : null;
+
+      return new Promise((resolve, reject) => {
+        try {
+          const tx = this.instance.transaction(txStores, 'readwrite');
+          tx.objectStore('bills').put(bill);
+          if (payment) tx.objectStore('payments').put(payment);
+          tx.objectStore('meta').put(meta);
+          tx.objectStore('orders').delete(orderTableId);
+          if (auditEntry) tx.objectStore('auditLogs').put(auditEntry);
+          if (metas.length) {
+            const cl = tx.objectStore('changeLog');
+            metas.forEach((m) => cl.put(m.change));
+            tx.objectStore('backupMeta').put(lastCp);
+          }
+          tx.oncomplete = () => {
+            if (lastCp && typeof this.onCheckpointCommitted === 'function') this.onCheckpointCommitted(lastCp);
+            this._markSaved();
+            resolve(true);
+          };
+          tx.onerror = () => {
+            const err = tx.error || new Error('Atomic bill transaction failed');
+            this._markError(err);
+            reject(err);
+          };
+          tx.onabort = () => {
+            const err = tx.error || new Error('Atomic bill transaction aborted');
+            this._markError(err);
+            reject(err);
+          };
+        } catch (e) {
+          this._markError(e);
+          reject(e);
+        }
       });
     },
 
     async clearStore(storeName) {
-      if (this.mode !== 'indexeddb' || !this.instance) return;
+      if (this.mode === 'localstorage') {
+        const all = lsReadAll();
+        all[storeName] = [];
+        lsWriteAll(all);
+        return true;
+      }
+      if (this.mode !== 'indexeddb' || !this.instance) return true;
       return new Promise((resolve, reject) => {
         try {
           const tx = this.instance.transaction(storeName, 'readwrite');
           tx.objectStore(storeName).clear();
           tx.oncomplete = () => resolve(true);
           tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
         } catch (e) { reject(e); }
+      });
+    },
+
+    async getPendingChanges(afterSeq) {
+      const all = await this.getAll('changeLog');
+      return all
+        .filter((c) => c && Number(c.seq) > Number(afterSeq || 0))
+        .sort((a, b) => Number(a.seq) - Number(b.seq));
+    },
+
+    async pruneChangeLogUpTo(maxSeq) {
+      if (this.mode === 'localstorage') {
+        const all = lsReadAll();
+        all.changeLog = (Array.isArray(all.changeLog) ? all.changeLog : []).filter((c) => Number(c.seq) > Number(maxSeq));
+        lsWriteAll(all);
+        return true;
+      }
+      if (this.mode !== 'indexeddb' || !this.instance) return true;
+      return new Promise((resolve, reject) => {
+        try {
+          const tx = this.instance.transaction('changeLog', 'readwrite');
+          const os = tx.objectStore('changeLog');
+          const idx = os.index('by_seq');
+          const range = IDBKeyRange.upperBound(Number(maxSeq));
+          const req = idx.openCursor(range);
+          req.onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (cursor) {
+              cursor.delete();
+              cursor.continue();
+            }
+          };
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error || new Error('Prune aborted'));
+        } catch (e) {
+          resolve(false);
+        }
       });
     },
 
     async exportAll() {
       const out = {
         app: 'NanajiSnacksCornerPWA',
-        schemaVersion: DB_VERSION,
+        schemaVersion: 2, // business store schema remains v2-compatible
         exportedAt: new Date().toISOString(),
         stores: {}
       };
@@ -1260,14 +1797,32 @@ window.deduplicateAndBuildMenu = function(rawList) {
       for (const s of STORES) {
         await this.clearStore(s);
         if (Array.isArray(storesObj[s]) && storesObj[s].length) {
-          await this.putMany(s, storesObj[s]);
+          await this.putMany(s, storesObj[s], { skipChangeLog: true });
         }
       }
+    },
+
+    async mergeStores(storesObj) {
+      const mergedCounts = {};
+      for (const s of STORES) {
+        if (s === 'meta') continue; // keep local active meta/sequence safe during merge
+        const inc = Array.isArray(storesObj[s]) ? storesObj[s] : [];
+        if (!inc.length) { mergedCounts[s] = 0; continue; }
+        const existing = await this.getAll(s);
+        const existingIds = new Set(existing.map((r) => String(r.id)));
+        const fresh = inc.filter((r) => r && r.id !== undefined && !existingIds.has(String(r.id)));
+        if (fresh.length) {
+          await this.putMany(s, fresh);
+        }
+        mergedCounts[s] = fresh.length;
+      }
+      return mergedCounts;
     }
   };
 
   global.NSC_DB = DB;
   global.NSC_STORES = STORES;
+  global.NSC_SYSTEM_STORES = SYSTEM_STORES;
 })(window);
 
 
@@ -1420,6 +1975,37 @@ window.deduplicateAndBuildMenu = function(rawList) {
   const DB = window.NSC_DB;
   const I18N = window.NSC_I18N;
   const CHARTS = window.NSC_CHARTS;
+  const BKE = window.NSC_BACKUP_ENGINE;
+
+  const BackupCtrl = BKE.createBackupController({
+    db: DB,
+    getCheckpoint: () => DB.getById('backupMeta', 'checkpoint'),
+    saveCheckpoint: (cp) => DB.put('backupMeta', cp, { skipChangeLog: true }),
+    getHistory: async () => {
+      const rec = await DB.getById('backupMeta', 'history');
+      return rec && Array.isArray(rec.entries) ? rec.entries : [];
+    },
+    saveHistory: (entries) => DB.put('backupMeta', { id: 'history', entries }, { skipChangeLog: true }),
+    saveHandle: (handle) => DB.put('backupHandles', { id: 'primary', handle, savedAt: new Date().toISOString() }, { skipChangeLog: true }),
+    loadHandle: async () => {
+      const rec = await DB.getById('backupHandles', 'primary');
+      return rec ? rec.handle : null;
+    },
+    getPendingChanges: (afterSeq) => DB.getPendingChanges(afterSeq),
+    pruneChangeLogUpTo: (maxSeq) => DB.pruneChangeLogUpTo(maxSeq),
+    onStatusChange: (status) => {
+      state.backupStatus = status;
+      updateStatusPills();
+      if (state.activeTab === 'backup') renderBackupView();
+      if (state.activeTab === 'settings') renderSettingsView();
+    }
+  });
+
+  DB.changeHook = (store, recordId, op, data, txId, baseCp) => BackupCtrl.nextChangeMeta(store, recordId, op, data, txId, baseCp);
+  DB.onCheckpointCommitted = (cp) => {
+    BackupCtrl.syncCheckpointFromTx(cp);
+    if (state.activeTab === 'backup') renderBackupView();
+  };
 
   const DEFAULT_SETTINGS = {
     id: 'main',
@@ -1469,7 +2055,8 @@ window.deduplicateAndBuildMenu = function(rawList) {
     auditLogs: [],
     settings: { ...DEFAULT_SETTINGS },
     meta: { id: 'main', initialized: false, lastBackupAt: null, nextBillSeq: 1 },
-    previewBill: null
+    previewBill: null,
+    backupStatus: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1556,8 +2143,19 @@ window.deduplicateAndBuildMenu = function(rawList) {
     $('net-dot').className = 'status-dot' + (online ? '' : ' warn');
     $('net-label').textContent = online ? 'Online' : 'Offline';
 
-    $('db-dot').className = 'status-dot' + (DB.mode === 'indexeddb' ? '' : ' err');
-    $('db-label').textContent = DB.mode === 'indexeddb' ? 'IndexedDB' : 'Memory Only';
+    const dbOk = DB.mode === 'indexeddb' && DB.lastSaveStatus !== 'error';
+    $('db-dot').className = 'status-dot' + (dbOk ? '' : (DB.mode === 'localstorage' ? ' warn' : ' err'));
+    if (DB.lastSaveStatus === 'saving') {
+      $('db-label').textContent = 'Saving…';
+    } else if (DB.lastSaveStatus === 'error') {
+      $('db-label').textContent = 'Save Error';
+    } else if (DB.mode === 'indexeddb') {
+      $('db-label').textContent = 'IndexedDB ✓';
+    } else if (DB.mode === 'localstorage') {
+      $('db-label').textContent = 'LocalStorage';
+    } else {
+      $('db-label').textContent = 'Memory Only';
+    }
 
     if (location.protocol === 'file:') {
       $('sw-secure-banner').style.display = 'block';
@@ -1566,11 +2164,18 @@ window.deduplicateAndBuildMenu = function(rawList) {
       $('sw-secure-banner').style.display = 'none';
     }
 
-    if (!state.meta.lastBackupAt) {
+    const bs = state.backupStatus;
+    const hasAnyBackup = !!(state.meta.lastBackupAt || (bs && bs.lastBackupAt));
+    if (bs && bs.folderStatus === 'prompt') {
       $('backup-reminder-banner').style.display = 'block';
       $('backup-reminder-banner').textContent = state.lang === 'mr'
-        ? 'बॅकअप सूचना: तुम्ही अद्याप JSON बॅकअप डाउनलोड केलेला नाही. डेटा सुरक्षित ठेवण्यासाठी "बॅकअप व रिस्टोअर" मधून बॅकअप घ्या.'
-        : 'Backup Reminder: No JSON backup downloaded yet. Visit Backup & Restore regularly to protect your data.';
+        ? 'बॅकअप फोल्डर परवानगी आवश्यक आहे. "बॅकअप व रिस्टोअर" मध्ये जाऊन "फोल्डर परवानगी द्या" वर क्लिक करा.'
+        : 'Backup folder permission needed. Open Backup & Restore and click "Grant Folder Permission" to resume auto-backup.';
+    } else if (!hasAnyBackup) {
+      $('backup-reminder-banner').style.display = 'block';
+      $('backup-reminder-banner').textContent = state.lang === 'mr'
+        ? 'बॅकअप सूचना: डेटा सुरक्षित ठेवण्यासाठी "बॅकअप व रिस्टोअर" मध्ये स्वयंचलित बॅकअप फोल्डर निवडा किंवा JSON बॅकअप घ्या.'
+        : 'Backup Reminder: Open Backup & Restore to select an automatic backup folder or download a JSON backup.';
     } else {
       $('backup-reminder-banner').style.display = 'none';
     }
@@ -1930,35 +2535,65 @@ window.deduplicateAndBuildMenu = function(rawList) {
         status: 'active'
       };
 
-      state.bills.unshift(bill);
-      await DB.put('bills', bill);
-
-      if (paidAmt > 0) {
-        const pay = {
-          id: uid('pay'),
-          billId: bill.id,
-          billNo: bill.billNo,
-          date: today,
-          createdAt: nowIso,
-          amount: paidAmt,
-          method: ord.payMethod,
-          remarks: ord.remarks || '',
-          isRefund: false
-        };
-        state.payments.unshift(pay);
-        await DB.put('payments', pay);
+      const txId = uid('tx');
+      const dupKey = `${state.activeTableId}|${sums.total}|${ord.items.map((x) => x.key + 'x' + x.qty).join(',')}`;
+      const recentDup = state.bills.find((b) =>
+        b._dupKey === dupKey && (Date.now() - new Date(b.createdAt).getTime()) < 4000
+      );
+      if (recentDup) {
+        toast('Duplicate bill prevented!', 'warn');
+        return;
       }
+      bill._txId = txId;
+      bill._dupKey = dupKey;
 
-      state.meta.nextBillSeq = (state.meta.nextBillSeq || 1) + 1;
-      await DB.put('meta', state.meta);
+      const pay = paidAmt > 0 ? {
+        id: uid('pay'),
+        billId: bill.id,
+        billNo: bill.billNo,
+        date: today,
+        createdAt: nowIso,
+        amount: paidAmt,
+        method: ord.payMethod,
+        remarks: ord.remarks || '',
+        isRefund: false,
+        _txId: txId
+      } : null;
 
+      const nextMeta = { ...state.meta, nextBillSeq: (state.meta.nextBillSeq || 1) + 1 };
+      const auditEntry = {
+        id: uid('aud'),
+        ts: nowIso,
+        action: 'BILL_CREATED',
+        detail: `${billNo} (${fmtMoney(bill.total)}, ${bill.payStatus})`
+      };
+
+      // Atomic IndexedDB commit: bill + payment + sequence + order clear + auditLog + changeLog
+      await DB.commitBillAtomic({
+        bill,
+        payment: pay,
+        meta: nextMeta,
+        orderTableId: state.activeTableId,
+        auditEntry,
+        txId
+      });
+
+      // Only update UI state AFTER the database transaction has completed
+      state.bills.unshift(bill);
+      if (pay) state.payments.unshift(pay);
+      state.meta = nextMeta;
       delete state.orders[state.activeTableId];
-      await DB.remove('orders', state.activeTableId);
-      await addAudit('BILL_CREATED', `${billNo} (${fmtMoney(bill.total)}, ${bill.payStatus})`);
+      state.auditLogs.unshift(auditEntry);
+      if (state.auditLogs.length > 300) state.auditLogs.length = 300;
 
       renderPOS();
+      updateStatusPills();
       toast(`Bill ${billNo} saved!`, 'success');
+      BackupCtrl.scheduleDebouncedBackup(1200);
       openPrintPreview(bill);
+    } catch (err) {
+      updateStatusPills();
+      toast('Error saving bill: ' + (err && err.message ? err.message : String(err)), 'error');
     } finally {
       state.isSubmittingBill = false;
     }
@@ -1995,6 +2630,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
         <div class="rc-line"></div>
         <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${fmtMoney(bill.subtotal)}</span></div>
         ${bill.discount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-${fmtMoney(bill.discount)}</span></div>` : ''}
+        ${bill.tax > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Tax${bill.taxLabel ? ' (' + esc(bill.taxLabel) + ')' : ''}</span><span>${fmtMoney(bill.tax)}</span></div>` : ''}
         <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1.12em;"><span>GRAND TOTAL</span><span>${fmtMoney(bill.total)}</span></div>
         <div style="margin-top:4px;font-size:0.9em;">
           <strong>Payment:</strong> ${esc(bill.payMethod.toUpperCase())} (${esc(bill.payStatus.toUpperCase())}) • Paid: ${fmtMoney(bill.paidAmount)}
@@ -2196,6 +2832,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
           await addAudit('PAYMENT_COLLECTED', `${b.billNo}: +${fmtMoney(amt)}`);
           renderBillsView();
           toast('Payment recorded!', 'success');
+          BackupCtrl.scheduleDebouncedBackup(2000);
         };
       }
       const canBtn = tr.querySelector('[data-act="cancel"]');
@@ -2208,6 +2845,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
           await addAudit('BILL_CANCELLED', `${b.billNo} (${fmtMoney(b.total)})`);
           renderBillsView();
           toast('Bill cancelled & logged.', 'warn');
+          BackupCtrl.scheduleDebouncedBackup(2000);
         };
       }
       tbody.appendChild(tr);
@@ -2361,11 +2999,129 @@ window.deduplicateAndBuildMenu = function(rawList) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function formatBytesShort(bytes) {
+    if (!bytes && bytes !== 0) return '—';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
   function renderBackupView() {
-    const lastBk = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString('en-IN') : 'Never';
+    const bs = state.backupStatus || BackupCtrl.getStatusSnapshot();
+    const isMr = state.lang === 'mr';
+    const lastManual = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString('en-IN') : (isMr ? 'कधीही नाही' : 'Never');
+    const lastAuto = bs.lastBackupAt ? new Date(bs.lastBackupAt).toLocaleString('en-IN') : (isMr ? 'कधीही नाही' : 'Never');
+
+    const dbText = DB.mode === 'indexeddb'
+      ? (isMr ? 'सुरू (IndexedDB v3)' : 'Active (IndexedDB v3)')
+      : (DB.mode === 'localstorage' ? 'Fallback (LocalStorage)' : 'Memory Only');
+
+    const persistText = DB.persistentGranted === true
+      ? (isMr ? 'मंजूर (Persistent ✓)' : 'Granted (Persistent ✓)')
+      : (DB.persistentGranted === false ? (isMr ? 'सामान्य (Best-Effort)' : 'Best-Effort') : (isMr ? 'तपासत आहे...' : 'Unknown'));
+
+    const folderLabels = {
+      connected: isMr ? `जोडलेले (${esc(bs.folderName || 'Folder')}) ✓` : `Connected (${esc(bs.folderName || 'Folder')}) ✓`,
+      prompt: isMr ? `परवानगी आवश्यक (${esc(bs.folderName || 'Folder')})` : `Permission Required (${esc(bs.folderName || 'Folder')})`,
+      denied: isMr ? 'परवानगी नाकारली' : 'Permission Denied',
+      not_selected: isMr ? 'फोल्डर निवडलेले नाही' : 'Not Selected',
+      unsupported: isMr ? 'ब्राउझर सपोर्ट करत नाही (Fallback)' : 'Unsupported Browser (Fallback)'
+    };
+
+    const badge = $('auto-backup-badge');
+    if (bs.isRunning) {
+      badge.className = 'badge badge-warn';
+      badge.textContent = isMr ? 'बॅकअप सुरू...' : 'Backing up...';
+    } else if (bs.lastError) {
+      badge.className = 'badge badge-danger';
+      badge.textContent = isMr ? 'त्रुटी' : 'Error';
+    } else if (bs.rebaselineRequired) {
+      badge.className = 'badge badge-warn';
+      badge.textContent = isMr ? 'पूर्ण स्नॅपशॉट बाकी' : 'Rebaseline Pending';
+    } else if (bs.folderStatus === 'connected' && bs.pendingChanges === 0) {
+      badge.className = 'badge badge-success';
+      badge.textContent = isMr ? 'अद्ययावत ✓' : 'Up to date ✓';
+    } else if (bs.folderStatus === 'connected') {
+      badge.className = 'badge badge-warn';
+      badge.textContent = `${bs.pendingChanges} ${isMr ? 'प्रलंबित' : 'pending'}`;
+    } else {
+      badge.className = 'badge badge-info';
+      badge.textContent = bs.supported ? (isMr ? 'सेटअप बाकी' : 'Not Linked') : 'Manual Mode';
+    }
+
+    $('auto-backup-status-grid').innerHTML = `
+      <div style="background:var(--surface-2);padding:0.6rem;border-radius:8px;">
+        <div style="color:var(--text-muted);font-size:0.75rem;">${esc(t('primary_db_status'))}</div>
+        <strong>${esc(dbText)}</strong>
+      </div>
+      <div style="background:var(--surface-2);padding:0.6rem;border-radius:8px;">
+        <div style="color:var(--text-muted);font-size:0.75rem;">${esc(t('persistent_storage'))}</div>
+        <strong>${esc(persistText)}</strong>
+      </div>
+      <div style="background:var(--surface-2);padding:0.6rem;border-radius:8px;">
+        <div style="color:var(--text-muted);font-size:0.75rem;">${esc(t('backup_folder_status'))}</div>
+        <strong>${folderLabels[bs.folderStatus] || esc(bs.folderStatus)}</strong>
+      </div>
+      <div style="background:var(--surface-2);padding:0.6rem;border-radius:8px;">
+        <div style="color:var(--text-muted);font-size:0.75rem;">${esc(t('last_backup_time'))}</div>
+        <strong>${esc(lastAuto)}</strong>
+      </div>
+      <div style="background:var(--surface-2);padding:0.6rem;border-radius:8px;">
+        <div style="color:var(--text-muted);font-size:0.75rem;">${esc(t('pending_changes'))}</div>
+        <strong>${bs.pendingChanges}</strong>
+        <span style="color:var(--text-muted);font-size:0.74rem;"> (Snap: ${bs.totalSnapshots}, Inc: ${bs.totalIncrementals})</span>
+      </div>
+      <div style="background:var(--surface-2);padding:0.6rem;border-radius:8px;">
+        <div style="color:var(--text-muted);font-size:0.75rem;">${isMr ? 'स्टोरेज वापर' : 'Storage Usage'}</div>
+        <strong>${DB.storageEstimate ? `${formatBytesShort(DB.storageEstimate.usage)} / ${formatBytesShort(DB.storageEstimate.quota)}` : '—'}</strong>
+      </div>
+    `;
+
+    const errBox = $('auto-backup-error-box');
+    if (bs.lastError) {
+      errBox.style.display = 'block';
+      errBox.textContent = `${t('last_backup_error')}: ${bs.lastError} (${bs.lastErrorAt ? new Date(bs.lastErrorAt).toLocaleString('en-IN') : ''})`;
+    } else {
+      errBox.style.display = 'none';
+    }
+
+    const unsupBox = $('auto-backup-unsupported-note');
+    if (!bs.supported) {
+      unsupBox.style.display = 'block';
+      unsupBox.textContent = isMr
+        ? 'या ब्राउझरमध्ये (उदा. काही Android ब्राउझर) स्वयंचलित फोल्डर बॅकअप API उपलब्ध नाही. तुमचा प्राथमिक डेटा IndexedDB मध्ये आपोआप सेव्ह होतो. सुरक्षिततेसाठी खालील "Download" किंवा "Share" बटणाने वेळोवेळी JSON बॅकअप घ्या.'
+        : 'Automatic backup folder picker is not supported in this browser. Your primary POS data still auto-saves to IndexedDB. Use Download or Share JSON Backup below for off-device safety.';
+    } else {
+      unsupBox.style.display = 'none';
+    }
+
+    $('btn-auto-select-folder').style.display = bs.supported ? 'inline-flex' : 'none';
+    $('btn-auto-reconnect-folder').style.display = (bs.supported && (bs.folderStatus === 'prompt' || bs.folderStatus === 'denied')) ? 'inline-flex' : 'none';
+    $('btn-auto-backup-now').style.display = bs.supported ? 'inline-flex' : 'none';
+    $('btn-auto-full-snapshot').style.display = bs.supported ? 'inline-flex' : 'none';
+    $('btn-auto-restore-folder').style.display = (bs.supported && bs.folderStatus === 'connected') ? 'inline-flex' : 'none';
+    $('btn-req-persist').style.display = (DB.persistentGranted !== true && navigator.storage && navigator.storage.persist) ? 'inline-flex' : 'none';
+    $('btn-share-json').style.display = (typeof navigator.share === 'function') ? 'inline-flex' : 'none';
+
+    const hist = bs.history || [];
+    $('auto-backup-history-box').innerHTML = hist.length
+      ? hist.map((h) => {
+          const dt = h.ts ? new Date(h.ts).toLocaleString('en-IN') : '';
+          if (h.status === 'failed') {
+            return `<div style="padding:3px 0;border-bottom:1px solid var(--border);color:var(--danger);"><strong>✕ Error</strong> — ${esc(h.error)} <small>(${esc(dt)})</small></div>`;
+          }
+          if (h.type === 'rebaseline') {
+            return `<div style="padding:3px 0;border-bottom:1px solid var(--border);color:var(--info);"><strong>🔄 Rebaseline</strong> — Post-restore full snapshot queued (${esc(h.source || 'restore')}) <small style="color:var(--text-muted);">${esc(dt)}</small></div>`;
+          }
+          const lbl = h.type === 'snapshot' ? '📦 Snapshot' : '⚡ Incremental';
+          return `<div style="padding:3px 0;border-bottom:1px solid var(--border);"><strong>${lbl}</strong> — ${h.changes || 0} changes (${formatBytesShort(h.sizeBytes)}) <small style="color:var(--text-muted);">${esc(dt)}</small></div>`;
+        }).join('')
+      : (isMr ? 'अद्याप बॅकअप इतिहास नाही.' : 'No backup history yet.');
+
     $('backup-stats-box').innerHTML = `
-      <div><strong>Menu:</strong> ${state.menu.length} | <strong>Bills:</strong> ${state.bills.length} | <strong>Expenses:</strong> ${state.expenses.length}</div>
-      <div><strong>Last Backup:</strong> ${esc(lastBk)}</div>
+      <div><strong>Menu:</strong> ${state.menu.length} | <strong>Bills:</strong> ${state.bills.length} | <strong>Expenses:</strong> ${state.expenses.length} | <strong>Payments:</strong> ${state.payments.length}</div>
+      <div><strong>Last Manual JSON Backup:</strong> ${esc(lastManual)}</div>
+      <div><strong>Last Auto Folder Backup:</strong> ${esc(lastAuto)}</div>
     `;
   }
 
@@ -2381,10 +3137,16 @@ window.deduplicateAndBuildMenu = function(rawList) {
     $('set-pin').value = s.ownerPin || '';
     $('set-opening-cash').value = s.openingCash || 0;
 
+    const bs = state.backupStatus || BackupCtrl.getStatusSnapshot();
+    const estTxt = DB.storageEstimate ? `${formatBytesShort(DB.storageEstimate.usage)} / ${formatBytesShort(DB.storageEstimate.quota)}` : 'Unknown';
+    const lastBkTxt = bs.lastBackupAt ? new Date(bs.lastBackupAt).toLocaleString('en-IN') : (state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString('en-IN') : 'Never');
     $('set-diag-box').innerHTML = `
-      <div><strong>IndexedDB Status:</strong> ${esc(DB.mode)} | <strong>Persistent Storage:</strong> ${DB.persistentGranted === true ? 'Granted' : (DB.persistentGranted === false ? 'Best-Effort' : 'Unknown')}</div>
+      <div><strong>IndexedDB Status:</strong> ${esc(DB.mode)} (v${DB.dbVersion}) | <strong>Persistent Storage:</strong> ${DB.persistentGranted === true ? 'Granted ✓' : (DB.persistentGranted === false ? 'Best-Effort' : 'Unknown')}</div>
+      <div><strong>Storage Estimate:</strong> ${esc(estTxt)} | <strong>Last Save:</strong> ${esc(DB.lastSaveStatus)}</div>
+      <div><strong>Auto Backup Folder:</strong> ${esc(bs.folderStatus)}${bs.folderName ? ' (' + esc(bs.folderName) + ')' : ''} | <strong>Pending:</strong> ${bs.pendingChanges}</div>
+      <div><strong>Last Backup:</strong> ${esc(lastBkTxt)}${bs.lastError ? ` | <span style="color:var(--danger);"><strong>Error:</strong> ${esc(bs.lastError)}</span>` : ''}</div>
       <div><strong>Service Worker:</strong> ${'serviceWorker' in navigator ? 'Supported' : 'Not Supported'} | <strong>Protocol:</strong> ${esc(location.protocol)}</div>
-      <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Note: Browser storage is NOT a substitute for an independent JSON backup. Clearing site data or device failure can erase local storage.</div>
+      <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Note: Browser storage is NOT a substitute for an independent folder or JSON backup. Clearing site data or device failure can erase local storage.</div>
     `;
 
     $('audit-log-box').innerHTML = state.auditLogs.slice(0, 30).map((a) =>
@@ -2520,25 +3282,91 @@ window.deduplicateAndBuildMenu = function(rawList) {
       document.body.classList.add('print-' + fmt);
       window.print();
     };
+    // 1. WhatsApp Share (preserves existing flow + complete formatted receipt)
     $('btn-whatsapp-share').onclick = () => {
       const bill = state.previewBill;
       if (!bill) return;
-      const rawPhone = prompt('ग्राहकाचा WhatsApp मोबाईल नंबर टाका (उदा. 9876543210):');
+      const rawPhone = prompt(state.lang === 'mr'
+        ? 'ग्राहकाचा WhatsApp मोबाईल नंबर टाका (उदा. 9876543210):'
+        : 'Enter customer WhatsApp mobile number (e.g. 9876543210):');
       if (rawPhone === null) return;
       const phone = rawPhone.replace(/[^0-9]/g, '').replace(/^0+/, '');
       if (!/^\d{10,13}$/.test(phone)) {
-        alert('कृपया योग्य मोबाईल नंबर टाका. भारतासाठी 10 अंकी नंबर किंवा +91 सहित नंबर वापरा.');
+        alert(state.lang === 'mr'
+          ? 'कृपया योग्य मोबाईल नंबर टाका. भारतासाठी 10 अंकी नंबर किंवा +91 सहित नंबर वापरा.'
+          : 'Please enter a valid mobile number (10 digits or with +91 country code).');
         return;
       }
-      const shopName = state.settings.shopNameMr || state.settings.shopNameEn || 'POS';
-      const itemLines = (bill.items || []).map((it) => {
-        const itemName = state.lang === 'mr' ? (it.nameMr || it.nameEn) : (it.nameEn || it.nameMr);
-        return `• ${itemName} x ${it.qty} = ${fmtMoney(it.lineTotal)}`;
-      }).join('\n');
-      const message = `नमस्कार! ${shopName} कडून आपले बिल.\nबिल क्रमांक: ${bill.billNo}\n${itemLines}\nएकूण रक्कम: ${fmtMoney(bill.total)}\nभरलेली रक्कम: ${fmtMoney(bill.paidAmount)}\nबाकी: ${fmtMoney(Math.max(0, Number(bill.total || 0) - Number(bill.paidAmount || 0)))}\nधन्यवाद!`;
-      const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      const waUrl = window.NSC_RECEIPT_SHARE.buildWhatsAppUrl(phone, bill, state.settings, state.lang);
       window.open(waUrl, '_blank', 'noopener,noreferrer');
-      alert('WhatsApp चॅट उघडेल. PDF पाठवण्यासाठी आधी “Print / Save PDF” वापरून बिल PDF म्हणून सेव्ह करा. नंतर WhatsApp मध्ये Attach (📎) > Document मधून सेव्ह केलेली PDF जोडा आणि Send करा.');
+      toast(state.lang === 'mr' ? 'WhatsApp चॅट उघडत आहे...' : 'Opening WhatsApp chat...', 'success');
+    };
+
+    // 2. Share via Other Apps (Web Share API with Clipboard fallback)
+    $('btn-share-other-apps').onclick = async () => {
+      const bill = state.previewBill;
+      if (!bill) return;
+      try {
+        const res = await window.NSC_RECEIPT_SHARE.shareViaOtherApps(bill, state.settings, state.lang);
+        if (res.cancelled) return;
+        if (res.method === 'web_share') {
+          toast(state.lang === 'mr' ? 'बिल शेअर केले!' : 'Receipt shared!', 'success');
+        } else if (res.copied) {
+          toast(state.lang === 'mr'
+            ? 'या ब्राउझरमध्ये थेट शेअर उपलब्ध नाही — बिल मजकूर कॉपी केला आहे!'
+            : 'Native sharing unavailable — receipt text copied to clipboard!', 'info');
+        } else {
+          toast(state.lang === 'mr' ? 'शेअर करता आले नाही.' : 'Could not share receipt.', 'error');
+        }
+      } catch (err) {
+        toast('Share error: ' + (err && err.message ? err.message : String(err)), 'error');
+      }
+    };
+
+    // 3. Download PDF (standalone Marathi-safe binary PDF 1.4 with bill number filename)
+    $('btn-download-pdf').onclick = async () => {
+      const bill = state.previewBill;
+      if (!bill) return;
+      try {
+        const res = await window.NSC_RECEIPT_SHARE.downloadReceiptPdf(bill, state.settings, state.lang);
+        toast(state.lang === 'mr'
+          ? `PDF डाउनलोड झाली: ${res.fileName}`
+          : `PDF downloaded: ${res.fileName}`, 'success');
+      } catch (err) {
+        toast('PDF error: ' + (err && err.message ? err.message : String(err)), 'error');
+      }
+    };
+
+    // 5. Copy Receipt Text (Clipboard API with textarea execCommand fallback)
+    $('btn-copy-receipt-text').onclick = async () => {
+      const bill = state.previewBill;
+      if (!bill) return;
+      const text = window.NSC_RECEIPT_SHARE.formatReceiptText(bill, state.settings, state.lang);
+      const res = await window.NSC_RECEIPT_SHARE.copyTextWithFallback(text);
+      if (res.ok) {
+        toast(state.lang === 'mr' ? 'बिल मजकूर कॉपी झाला!' : 'Receipt text copied to clipboard!', 'success');
+      } else {
+        toast(state.lang === 'mr' ? 'कॉपी करता आले नाही.' : 'Could not copy receipt text.', 'error');
+      }
+    };
+
+    // 6. Share Receipt as Image (crisp PNG via Web Share API or Download fallback)
+    $('btn-share-receipt-image').onclick = async () => {
+      const bill = state.previewBill;
+      if (!bill) return;
+      try {
+        const res = await window.NSC_RECEIPT_SHARE.shareReceiptAsImage(bill, state.settings, state.lang);
+        if (res.cancelled) return;
+        if (res.method === 'web_share_image') {
+          toast(state.lang === 'mr' ? 'बिल इमेज शेअर केली!' : 'Receipt image shared!', 'success');
+        } else {
+          toast(state.lang === 'mr'
+            ? `इमेज डाउनलोड झाली: ${res.fileName}`
+            : `Receipt image downloaded: ${res.fileName}`, 'success');
+        }
+      } catch (err) {
+        toast('Image error: ' + (err && err.message ? err.message : String(err)), 'error');
+      }
     };
 
     // Tables
@@ -2658,6 +3486,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
       $('exp-amount').value = ''; $('exp-vendor').value = ''; $('exp-desc').value = ''; $('exp-receipt').value = '';
       renderExpensesView();
       toast('Expense saved!', 'success');
+      BackupCtrl.scheduleDebouncedBackup(2500);
     };
     $('btn-cancel-exp-edit').onclick = () => {
       $('exp-edit-id').value = ''; $('exp-amount').value = ''; $('exp-vendor').value = ''; $('exp-desc').value = '';
@@ -2692,62 +3521,214 @@ window.deduplicateAndBuildMenu = function(rawList) {
       renderInventoryView();
     };
 
-    // Backup & Restore
+    // Helper to render validated restore preview (supports legacy v2, v3 snapshot, and snapshot + incrementals chain)
+    async function showRestorePreview({ label, stores, createdAt, statsText, errors, chainValidation }) {
+      const box = $('restore-preview-box');
+      box.style.display = 'block';
+      const existingAll = (await DB.exportAll()).stores;
+      const diff = BKE.summarizeRestoreDiff(existingAll, stores);
+
+      const blockingErrors = (chainValidation && Array.isArray(chainValidation.errors)) ? chainValidation.errors : [];
+      const chainWarnings = (chainValidation && Array.isArray(chainValidation.warnings)) ? chainValidation.warnings : [];
+      const isBlocked = blockingErrors.length > 0;
+
+      const blockHtml = isBlocked
+        ? `<div class="alert alert-danger" style="margin:0.45rem 0;"><strong>⚠ Restore Blocked — Incomplete / Invalid Backup Chain:</strong><ul style="margin:0.35rem 0 0 1.1rem;">${blockingErrors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul><div style="margin-top:0.35rem;font-size:0.8rem;">Select the missing snapshot or incremental file(s) and try again. No data was modified.</div></div>`
+        : '';
+      const warnHtml = chainWarnings.length
+        ? `<div class="alert alert-warn" style="margin:0.45rem 0;"><strong>Chain Warnings:</strong><ul style="margin:0.25rem 0 0 1.1rem;">${chainWarnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`
+        : '';
+      const errHtml = (errors && errors.length)
+        ? `<div class="alert alert-warn" style="margin:0.45rem 0;">Skipped invalid files: ${errors.map(esc).join('; ')}</div>`
+        : '';
+
+      box.innerHTML = `
+        <div><strong>Source:</strong> ${esc(label)}</div>
+        <div><strong>Backup Date:</strong> ${createdAt ? esc(new Date(createdAt).toLocaleString('en-IN')) : 'Unknown'}</div>
+        ${statsText ? `<div style="color:var(--text-muted);font-size:0.82rem;margin-top:2px;">${esc(statsText)}</div>` : ''}
+        <div style="margin-top:0.35rem;">
+          Bills: ${diff.stores.bills.incoming} (${diff.stores.bills.duplicateCount} dup) |
+          Expenses: ${diff.stores.expenses.incoming} (${diff.stores.expenses.duplicateCount} dup) |
+          Menu: ${diff.stores.menu.incoming} |
+          Payments: ${diff.stores.payments.incoming} |
+          Inventory: ${diff.stores.inventory.incoming}
+        </div>
+        <div style="font-size:0.82rem;color:var(--text-muted);">Total incoming: ${diff.totalIncoming} • New: ${diff.totalNew} • Duplicates skipped on merge: ${diff.totalDuplicates}</div>
+        ${blockHtml}
+        ${warnHtml}
+        ${errHtml}
+        <div style="display:flex;gap:0.5rem;margin-top:0.65rem;flex-wrap:wrap;">
+          ${isBlocked
+            ? '<span class="badge badge-danger">Restore Disabled Until Chain Is Complete</span>'
+            : `<button type="button" class="btn-primary btn-sm" id="btn-do-merge">Merge New Only (सुरक्षित)</button>
+               <button type="button" class="btn-danger btn-sm" id="btn-do-replace">Replace All Data</button>`}
+        </div>
+      `;
+
+      if (isBlocked) return;
+
+      $('btn-do-merge').onclick = async () => {
+        const ok = await confirmModal('Confirm Merge', `Merge ${diff.totalNew} new records into existing database (duplicates skipped)?`);
+        if (!ok) return;
+        await DB.mergeStores(stores);
+        await addAudit('BACKUP_MERGED', `${label}: +${diff.totalNew} new records`);
+        toast('Backup merged successfully! Reloading...', 'success');
+        setTimeout(() => location.reload(), 600);
+      };
+      $('btn-do-replace').onclick = async () => {
+        const ok = await confirmModal('Confirm Replace', 'Overwrite all existing POS data with this verified backup? A full-snapshot backup rebaseline will run automatically afterward.');
+        if (!ok) return;
+        await DB.replaceAll(stores);
+        await DB.clearStore('changeLog');
+        const rbRes = await BackupCtrl.rebaselineAfterReplace({ sourceLabel: label });
+        if (rbRes && rbRes.rebaselinedNow) {
+          toast('Database replaced & fresh full snapshot written to backup folder!', 'success');
+        } else {
+          toast('Database replaced! Full snapshot rebaseline queued for next folder backup.', 'warn');
+        }
+        setTimeout(() => location.reload(), 900);
+      };
+    }
+
+    // Automatic Backup Folder Actions
+    $('btn-auto-select-folder').onclick = async () => {
+      const res = await BackupCtrl.selectFolder();
+      if (res.ok) toast(`Backup folder connected: ${res.folderName}`, 'success');
+      else if (res.reason === 'unsupported') toast('Backup folder picker is not supported on this browser.', 'warn');
+      else if (res.reason !== 'cancelled') toast('Could not connect folder: ' + res.reason, 'error');
+      renderBackupView();
+    };
+    $('btn-auto-reconnect-folder').onclick = async () => {
+      const res = await BackupCtrl.reconnectFolder();
+      if (res.ok) toast('Folder permission restored & backup resumed!', 'success');
+      else toast('Folder permission denied.', 'warn');
+      renderBackupView();
+    };
+    $('btn-auto-backup-now').onclick = async () => {
+      const res = await BackupCtrl.runBackup({ reason: 'manual' });
+      if (res.ok && res.skipped) toast(res.reason === 'up_to_date' ? 'Already up to date!' : 'Backup skipped: ' + res.reason, 'info');
+      else if (res.ok) toast(`${res.type === 'snapshot' ? 'Full snapshot' : 'Incremental backup'} saved!`, 'success');
+      else toast('Backup failed: ' + (res.error || res.reason), 'error');
+      renderBackupView();
+    };
+    $('btn-auto-full-snapshot').onclick = async () => {
+      const res = await BackupCtrl.runBackup({ reason: 'manual_snapshot', forceFull: true });
+      if (res.ok && !res.skipped) toast('Full snapshot saved & verified!', 'success');
+      else toast('Snapshot failed: ' + (res.error || res.reason), 'error');
+      renderBackupView();
+    };
+    $('btn-auto-restore-folder').onclick = async () => {
+      const res = await BackupCtrl.readBackupChainFromFolder();
+      if (!res.ok) return toast(res.reason || 'Could not read backup folder.', 'error');
+      const snapLabel = res.snapshot ? res.snapshot.fileName : 'No snapshot (incrementals only)';
+      const statsText = `Base: ${snapLabel} • Incrementals: ${res.incrementals.length} • Applied changes: ${res.replayStats.uniqueChangesApplied} (Tombstones: ${res.replayStats.tombstonesApplied})`;
+      await showRestorePreview({
+        label: 'Connected Backup Folder Chain',
+        stores: res.reconstructedStores,
+        createdAt: res.snapshot ? res.snapshot.createdAt : (res.incrementals.length ? res.incrementals[res.incrementals.length - 1].createdAt : null),
+        statsText,
+        errors: res.skippedErrors,
+        chainValidation: res.chainValidation
+      });
+    };
+    $('btn-req-persist').onclick = async () => {
+      const granted = await DB.requestPersistence();
+      toast(granted ? 'Persistent storage granted!' : 'Browser kept storage as best-effort.', granted ? 'success' : 'warn');
+      renderBackupView();
+    };
+
+    // Manual JSON Backup & Share Fallback
     $('btn-download-json').onclick = async () => {
-      const payload = await DB.exportAll();
-      state.meta.lastBackupAt = payload.exportedAt;
+      const raw = await DB.exportAll();
+      const cp = BackupCtrl.getCheckpoint();
+      const env = await BKE.buildSnapshotEnvelope(raw.stores, cp.lastSeq || 0, { dbSchemaVersion: raw.schemaVersion });
+      state.meta.lastBackupAt = env.exportedAt;
       await DB.put('meta', state.meta);
-      downloadFile(`Nanaji_PWA_Backup_${todayISO()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      downloadFile(`Nanaji_PWA_Backup_${todayISO()}.json`, JSON.stringify(env, null, 2), 'application/json');
       updateStatusPills();
       renderBackupView();
-      toast('Backup downloaded!', 'success');
+      toast('Verified JSON backup downloaded!', 'success');
+    };
+    $('btn-share-json').onclick = async () => {
+      try {
+        const raw = await DB.exportAll();
+        const cp = BackupCtrl.getCheckpoint();
+        const env = await BKE.buildSnapshotEnvelope(raw.stores, cp.lastSeq || 0, { dbSchemaVersion: raw.schemaVersion });
+        const fileName = `Nanaji_PWA_Backup_${todayISO()}.json`;
+        const file = new File([JSON.stringify(env, null, 2)], fileName, { type: 'application/json' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: 'Nanaji POS Backup', files: [file] });
+          state.meta.lastBackupAt = env.exportedAt;
+          await DB.put('meta', state.meta);
+          updateStatusPills();
+          renderBackupView();
+          toast('Backup shared!', 'success');
+        } else {
+          downloadFile(fileName, JSON.stringify(env, null, 2), 'application/json');
+          toast('File sharing unavailable — downloaded instead.', 'info');
+        }
+      } catch (err) {
+        if (err && err.name !== 'AbortError') toast('Share failed: ' + err.message, 'error');
+      }
     };
     $('btn-bk-bills-csv').onclick = $('btn-export-bills-csv').onclick;
     $('btn-bk-exp-csv').onclick = $('btn-export-exp-csv').onclick;
-    $('restore-file-input').onchange = (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      const r = new FileReader();
-      r.onload = () => {
-        const box = $('restore-preview-box');
-        box.style.display = 'block';
-        let parsed;
-        try { parsed = JSON.parse(r.result); } catch (err) {
-          box.innerHTML = `<div class="alert alert-danger">Invalid JSON: ${esc(err.message)}</div>`;
-          return;
-        }
-        if (!parsed || parsed.app !== 'NanajiSnacksCornerPWA' || !parsed.stores) {
-          box.innerHTML = '<div class="alert alert-danger">Invalid backup format for Nanaji Snacks Corner PWA.</div>';
-          return;
-        }
-        const incBills = parsed.stores.bills || [];
-        const incExp = parsed.stores.expenses || [];
-        const existingBillIds = new Set(state.bills.map((b) => b.id));
-        const dupBills = incBills.filter((b) => existingBillIds.has(b.id)).length;
 
-        box.innerHTML = `
-          <div><strong>Backup Date:</strong> ${esc(new Date(parsed.exportedAt).toLocaleString('en-IN'))}</div>
-          <div>Bills: ${incBills.length} (${dupBills} duplicates) | Expenses: ${incExp.length}</div>
-          <div style="display:flex;gap:0.5rem;margin-top:0.65rem;">
-            <button type="button" class="btn-primary btn-sm" id="btn-do-merge">Merge New Only</button>
-            <button type="button" class="btn-danger btn-sm" id="btn-do-replace">Replace All Data</button>
-          </div>
-        `;
-        $('btn-do-merge').onclick = async () => {
-          for (const b of incBills) { if (!existingBillIds.has(b.id)) { state.bills.push(b); await DB.put('bills', b); } }
-          const eIds = new Set(state.expenses.map((x) => x.id));
-          for (const ex of incExp) { if (!eIds.has(ex.id)) { state.expenses.push(ex); await DB.put('expenses', ex); } }
-          toast('Merged backup!', 'success');
-          renderBackupView();
-        };
-        $('btn-do-replace').onclick = async () => {
-          const ok = await confirmModal('Confirm Replace', 'Overwrite all existing data with this backup?');
-          if (!ok) return;
-          await DB.replaceAll(parsed.stores);
-          location.reload();
-        };
-      };
-      r.readAsText(f);
+    // File Restore (supports single legacy JSON, v3 snapshot, or snapshot + incremental chain)
+    $('restore-file-input').onchange = async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const box = $('restore-preview-box');
+      box.style.display = 'block';
+      box.innerHTML = '<div>Validating backup file(s)...</div>';
+
+      let baseSnap = null;
+      const incrementals = [];
+      const errors = [];
+
+      for (const f of files) {
+        try {
+          const text = await f.text();
+          const parsed = JSON.parse(text);
+          const val = await BKE.validateBackupObject(parsed);
+          if (!val.valid) {
+            errors.push(`${f.name}: ${val.reason}`);
+            continue;
+          }
+          if (val.kind === 'snapshot_v3' || val.kind === 'legacy_v2') {
+            if (!baseSnap || (val.upToSeq || 0) >= (baseSnap.upToSeq || 0)) {
+              baseSnap = { fileName: f.name, ...val };
+            }
+          } else if (val.kind === 'incremental_v3') {
+            incrementals.push({ fileName: f.name, ...val });
+          }
+        } catch (err) {
+          errors.push(`${f.name}: Invalid JSON (${err.message})`);
+        }
+      }
+
+      if (!baseSnap && !incrementals.length) {
+        box.innerHTML = `<div class="alert alert-danger">No valid backup files found.<br>${errors.map(esc).join('<br>')}</div>`;
+        return;
+      }
+
+      const chainValidation = BKE.validateBackupChain(baseSnap, incrementals);
+      const replayed = BKE.replaySnapshotAndIncrementals(baseSnap ? baseSnap.stores : {}, chainValidation.appliedBatches);
+      const label = baseSnap
+        ? (incrementals.length ? `${baseSnap.fileName} + ${incrementals.length} incremental(s)` : baseSnap.fileName)
+        : `${incrementals.length} incremental file(s)`;
+      const statsText = baseSnap
+        ? `Format: ${baseSnap.kind} ${baseSnap.integrity ? '• Checksum Verified ✓' : '• Legacy (no checksum)'}${incrementals.length ? ` • Applied ${replayed.stats.uniqueChangesApplied} changes (${replayed.stats.tombstonesApplied} tombstones)` : ''}`
+        : `Applied ${replayed.stats.uniqueChangesApplied} incremental changes (${replayed.stats.tombstonesApplied} tombstones)`;
+
+      await showRestorePreview({
+        label,
+        stores: replayed.stores,
+        createdAt: baseSnap ? baseSnap.createdAt : (incrementals[incrementals.length - 1].createdAt),
+        statsText,
+        errors,
+        chainValidation
+      });
     };
 
     // Settings
@@ -2764,6 +3745,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
       $('btn-lock-app').style.display = state.settings.ownerPin ? 'inline-flex' : 'none';
       applyI18n();
       toast('Settings saved!', 'success');
+      BackupCtrl.scheduleDebouncedBackup(2500);
     };
 
     $('btn-load-sample').onclick = async () => {
@@ -2788,6 +3770,7 @@ window.deduplicateAndBuildMenu = function(rawList) {
       const ok = await confirmModal('Reset All Business Data', 'Erase all bills, expenses, and custom data? Download a backup first!');
       if (!ok) return;
       for (const s of window.NSC_STORES) await DB.clearStore(s);
+      for (const s of window.NSC_SYSTEM_STORES) await DB.clearStore(s);
       location.reload();
     };
 
@@ -2902,16 +3885,20 @@ window.deduplicateAndBuildMenu = function(rawList) {
 
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       navigator.serviceWorker.register('./sw.js', { scope: './' })
-        .then(() => {
-          if (navigator.storage && navigator.storage.persist) {
-            navigator.storage.persist().then((granted) => {
-              state.meta.storagePersistenceGranted = !!granted;
-            }).catch(() => {});
-          }
-        })
         .catch((err) => {
           console.warn('PWA service worker registration failed:', err);
         });
+    }
+
+    // Load saved backup checkpoint, history, and directory handle (read-only permission check)
+    try {
+      state.backupStatus = await BackupCtrl.loadState();
+      BackupCtrl.startScheduler();
+      if (state.backupStatus.folderStatus === 'connected' && (state.backupStatus.pendingChanges > 0 || state.backupStatus.rebaselineRequired)) {
+        setTimeout(() => BackupCtrl.runBackup({ reason: 'startup_resume' }), 2000);
+      }
+    } catch (err) {
+      console.warn('Backup controller init warning:', err);
     }
 
     applyI18n();
